@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Assistente Banco Teste — Chat Financeiro (dados fictícios)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; background: #0f172a; display: flex; justify-content: center; min-height: 100vh; }
+  .app { width: 100%; max-width: 480px; background: #f8fafc; display: flex; flex-direction: column; height: 100vh; max-height: 100vh; }
+  header { background: #14532d; color: #fff; padding: 14px 16px; }
+  header h1 { font-size: 17px; }
+  header p { font-size: 12px; opacity: .85; margin-top: 2px; }
+  .aviso { background: #fef3c7; color: #92400e; font-size: 12px; padding: 8px 12px; text-align: center; border-bottom: 1px solid #fde68a; }
+  #chat { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .msg { max-width: 88%; padding: 10px 12px; border-radius: 14px; font-size: 14px; line-height: 1.45; white-space: pre-wrap; }
+  .msg.bot { background: #fff; border: 1px solid #e2e8f0; align-self: flex-start; border-bottom-left-radius: 4px; }
+  .msg.user { background: #14532d; color: #fff; align-self: flex-end; border-bottom-right-radius: 4px; }
+  .msg table { border-collapse: collapse; margin: 8px 0; width: 100%; font-size: 13px; }
+  .msg th, .msg td { border: 1px solid #e2e8f0; padding: 5px 7px; text-align: left; }
+  .msg th { background: #f1f5f9; }
+  .msg td.num, .msg th.num { text-align: right; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 14px 8px; }
+  .chip { background: #dcfce7; color: #14532d; border: 1px solid #86efac; border-radius: 999px; padding: 6px 10px; font-size: 12px; cursor: pointer; }
+  .chip:hover { background: #bbf7d0; }
+  form { display: flex; gap: 8px; padding: 10px; background: #fff; border-top: 1px solid #e2e8f0; }
+  input { flex: 1; padding: 11px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 14px; }
+  button { background: #14532d; color: #fff; border: 0; border-radius: 10px; padding: 0 16px; font-size: 14px; cursor: pointer; }
+  .digitando { font-size: 12px; color: #64748b; padding: 0 16px 6px; min-height: 16px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>🏦 Assistente do Banco Teste</h1>
+    <p>Contas, saldos e transações — em português, onde o cliente já está: na conversa.</p>
+  </header>
+  <div class="aviso">⚠️ Ambiente de demonstração: <strong>todos os dados são fictícios</strong> (sandbox, no formato da Plaid). Nenhuma conta real está conectada.</div>
+  <div id="chat"></div>
+  <div class="digitando" id="digitando"></div>
+  <div class="chips" id="chips"></div>
+  <form id="form">
+    <input id="texto" placeholder="Pergunte: qual é o meu saldo?" autocomplete="off">
+    <button type="submit">Enviar</button>
+  </form>
+</div>
+
+<script>
+// ============ DADOS FICTÍCIOS (formato Plaid sandbox) ============
+// Convenção da Plaid: valor POSITIVO = saída (gasto); valor NEGATIVO = entrada.
+// Saldo de cartão de crédito = dívida (quanto o cliente deve), não dinheiro disponível.
+const CAMBIO = 5.40; // conversão DECLARADA de demonstração: US$ 1 = R$ 5,40
+
+const CONTAS = [
+  { id: "corrente", nome: "Conta Corrente", tipo: "depository", subtipo: "checking", saldo: 2450.30, moeda: "USD" },
+  { id: "poupanca", nome: "Poupança",       tipo: "depository", subtipo: "savings",  saldo: 8900.00, moeda: "USD" },
+  { id: "cartao",   nome: "Cartão de Crédito •••• 4412", tipo: "credit", subtipo: "credit card", saldo: 612.45, moeda: "USD" }
+];
+
+// [data, descrição, categoria, valor (Plaid: + saída / - entrada), conta]
+const TRANSACOES = [
+  ["2026-12-26","Supermercado Boa Praça","Alimentação",118.40,"corrente"],
+  ["2026-12-24","Netflix","Assinaturas",15.49,"cartao"],
+  ["2026-12-23","Salário — Empresa Exemplo Ltda","Renda",-3200.00,"corrente"],
+  ["2026-12-22","Restaurante Sabor & Arte","Alimentação",64.20,"cartao"],
+  ["2026-12-21","Uber","Transporte",23.75,"corrente"],
+  ["2026-12-20","Academia Corpo Livre","Saúde",39.90,"corrente"],
+  ["2026-12-19","Farmácia Vida","Saúde",42.10,"cartao"],
+  ["2026-12-18","Spotify","Assinaturas",11.99,"cartao"],
+  ["2026-12-17","Posto Estrada","Transporte",55.00,"corrente"],
+  ["2026-12-16","Padaria Pão Dourado","Alimentação",18.60,"corrente"],
+  ["2026-12-15","Aluguel + condomínio","Moradia",950.00,"corrente"],
+  ["2026-12-14","Conta de luz — Energia Sul","Moradia",86.35,"corrente"],
+  ["2026-12-13","Cinema Plaza","Lazer",32.00,"cartao"],
+  ["2026-12-12","iFood","Alimentação",41.90,"cartao"],
+  ["2026-12-11","Internet FibraMax","Moradia",59.90,"corrente"],
+  ["2026-12-10","Livraria Cultura Viva","Lazer",47.50,"cartao"],
+  ["2026-12-09","Supermercado Boa Praça","Alimentação",132.75,"corrente"],
+  ["2026-12-08","Pix recebido — M. Oliveira","Renda",-150.00,"corrente"],
+  ["2026-12-07","Farmácia Vida","Saúde",27.80,"corrente"],
+  ["2026-12-06","Restaurante Sabor & Arte","Alimentação",71.30,"cartao"],
+  ["2026-12-05","Uber","Transporte",19.40,"corrente"],
+  ["2026-12-04","Amazon Marketplace","Compras",89.99,"cartao"],
+  ["2026-12-03","Padaria Pão Dourado","Alimentação",21.45,"corrente"],
+  ["2026-12-02","Conta de água — SaneVale","Moradia",48.20,"corrente"],
+  ["2026-12-01","Netflix","Assinaturas",15.49,"cartao"]
+].map(([data, nome, categoria, valor, conta]) => ({ data, nome, categoria, valor, conta }));
+
+// ============ HELPERS ============
+const usd = v => "US$ " + Math.abs(v).toFixed(2).replace(".", ",");
+const brl = v => "R$ " + (Math.abs(v) * CAMBIO).toFixed(2).replace(".", ",").replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+const comReal = v => `${usd(v)} (≈ ${brl(v)})`;
+const contaNome = id => (CONTAS.find(c => c.id === id) || {}).nome || id;
+const ehGasto = t => t.valor > 0;
+const totalGastos = () => TRANSACOES.filter(ehGasto).reduce((s, t) => s + t.valor, 0);
+
+function gastosPorCategoria() {
+  const mapa = {};
+  TRANSACOES.filter(ehGasto).forEach(t => mapa[t.categoria] = (mapa[t.categoria] || 0) + t.valor);
+  return Object.entries(mapa).sort((a, b) => b[1] - a[1]);
+}
+
+function tabela(linhas, cabecalho) {
+  let h = "<table><tr>" + cabecalho.map((c, i) => `<th class="${i > 0 ? "num" : ""}">${c}</th>`).join("") + "</tr>";
+  linhas.forEach(l => h += "<tr>" + l.map((c, i) => `<td class="${i > 0 ? "num" : ""}">${c}</td>`).join("") + "</tr>");
+  return h + "</table>";
+}
+
+// ============ RESPOSTAS ============
+function respSaldo() {
+  const linhas = CONTAS.map(c => [c.nome, comReal(c.saldo)]);
+  const disponivel = CONTAS.filter(c => c.tipo === "depository").reduce((s, c) => s + c.saldo, 0);
+  return { texto: "Aqui estão os saldos atuais das suas contas:", html: tabela(linhas, ["Conta", "Saldo"]) +
+    `Você tem <strong>${comReal(disponivel)}</strong> disponível em conta (corrente + poupança).\nO saldo do cartão, ${comReal(CONTAS[2].saldo)}, é a sua <strong>fatura em aberto</strong> — ou seja, uma dívida, não dinheiro disponível.` };
+}
+
+function respTransacoes(n = 8) {
+  const ult = [...TRANSACOES].sort((a, b) => b.data.localeCompare(a.data)).slice(0, n);
+  const linhas = ult.map(t => [t.data.split("-").reverse().join("/"), t.nome, t.valor < 0 ? "+ " + usd(t.valor) : "− " + usd(t.valor)]);
+  return { texto: `Suas ${n} transações mais recentes:`, html: tabela(linhas, ["Data", "Descrição", "Valor"]) +
+    "Valores com + são entradas; com −, saídas. (Na Plaid, valor positivo na base significa saída.)" };
+}
+
+function respCategorias() {
+  const total = totalGastos();
+  const linhas = gastosPorCategoria().map(([cat, v]) => [cat, usd(v), (v / total * 100).toFixed(1).replace(".", ",") + "%"]);
+  return { texto: `Seus gastos do período somam ${comReal(total)}. Por categoria:`, html: tabela(linhas, ["Categoria", "Total", "%"]) };
+}
+
+function respPadroes() {
+  const total = totalGastos();
+  const [maiorCat, maiorVal] = gastosPorCategoria()[0];
+  const assin = TRANSACOES.filter(t => t.categoria === "Assinaturas");
+  const totalAssin = assin.reduce((s, t) => s + t.valor, 0);
+  const maior = TRANSACOES.filter(ehGasto).sort((a, b) => b.valor - a.valor)[0];
+  return { texto:
+`Analisei suas transações e encontrei 3 padrões de gasto:
+
+1. **Maior categoria:** ${maiorCat} lidera, com ${comReal(maiorVal)} (${(maiorVal / total * 100).toFixed(1).replace(".", ",")}% de tudo que saiu).
+2. **Gastos recorrentes:** você tem ${assin.length} assinaturas no período (${[...new Set(assin.map(a => a.nome))].join(", ")}) somando ${comReal(totalAssin)} — é um valor que se repete todo mês.
+3. **Maior gasto único:** ${maior.nome}, ${comReal(maior.valor)} em ${maior.data.split("-").reverse().join("/")} — sozinho, ele representa ${(maior.valor / total * 100).toFixed(1).replace(".", ",")}% dos gastos do período.` };
+}
+
+function respFatura() {
+  const cartao = CONTAS.find(c => c.id === "cartao");
+  const compras = TRANSACOES.filter(t => t.conta === "cartao");
+  const linhas = compras.map(t => [t.data.split("-").reverse().join("/"), t.nome, usd(t.valor)]);
+  return { texto: `A fatura em aberto do seu cartão é de ${comReal(cartao.saldo)}.\n\nPor que esse saldo é uma dívida? No cartão, o "saldo" não é dinheiro seu: é o total das compras que o banco pagou por você e que você ainda vai pagar na fatura. As compras do período:`, html: tabela(linhas, ["Data", "Compra", "Valor"]) };
+}
+
+function respCategoriaEspecifica(cat) {
+  const itens = TRANSACOES.filter(t => t.categoria.toLowerCase() === cat.toLowerCase() && ehGasto(t));
+  if (!itens.length) return { texto: `Não encontrei gastos de ${cat} no período.` };
+  const total = itens.reduce((s, t) => s + t.valor, 0);
+  const linhas = itens.map(t => [t.data.split("-").reverse().join("/"), t.nome, usd(t.valor)]);
+  return { texto: `Você gastou ${comReal(total)} com ${cat} no período:`, html: tabela(linhas, ["Data", "Descrição", "Valor"]) };
+}
+
+function responder(pergunta) {
+  const p = pergunta.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const catMatch = gastosPorCategoria().map(([c]) => c).find(c => p.includes(c.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")));
+  if (/(padrao|padroes|habito|analise|analisa)/.test(p)) return respPadroes();
+  if (/(fatura|cartao)/.test(p)) return respFatura();
+  if (/(categoria)/.test(p)) return respCategorias();
+  if (catMatch && /(quanto|gastei|gasto|total)/.test(p)) return respCategoriaEspecifica(catMatch);
+  if (/(saldo|quanto (eu )?tenho|dinheiro)/.test(p)) return respSaldo();
+  if (/(transac|extrato|ultimas|moviment)/.test(p)) return respTransacoes();
+  if (/(conta)/.test(p)) return respSaldo();
+  if (/(oi|ola|bom dia|boa tarde|boa noite)/.test(p)) return { texto: "Olá! Sou o assistente do Banco Teste. Posso mostrar seu saldo, suas contas, transações, gastos por categoria, padrões de gasto e a fatura do cartão. O que você quer ver?" };
+  if (/(ajuda|o que voce faz|pode fazer)/.test(p)) return { texto: "Posso responder, por exemplo:\n• \"Qual é o meu saldo?\"\n• \"Minhas transações recentes\"\n• \"Gastos por categoria\"\n• \"Quais são meus padrões de gasto?\"\n• \"Quanto devo no cartão?\"\n• \"Quanto gastei com alimentação?\"" };
+  return { texto: "Ainda não sei responder isso — sou um assistente de demonstração (Etapa 1, dados locais). Tente perguntar pelo saldo, pelas transações, pelos gastos por categoria, pelos padrões de gasto ou pela fatura do cartão." };
+}
+
+// ============ CHAT ============
+const chat = document.getElementById("chat");
+const digitando = document.getElementById("digitando");
+
+function bolha(quem, texto, html) {
+  const d = document.createElement("div");
+  d.className = "msg " + quem;
+  d.innerHTML = (texto || "").replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/\n/g, "<br>") + (html || "");
+  chat.appendChild(d);
+  chat.scrollTop = chat.scrollHeight;
+}
+
+function botResponde(pergunta) {
+  digitando.textContent = "Assistente está digitando…";
+  setTimeout(() => {
+    digitando.textContent = "";
+    const r = responder(pergunta);
+    bolha("bot", r.texto, r.html);
+  }, 500);
+}
+
+const SUGESTOES = ["Qual é o meu saldo?", "Minhas transações recentes", "Gastos por categoria", "Quais são meus padrões de gasto?", "Quanto devo no cartão?", "Quanto gastei com alimentação?"];
+const chips = document.getElementById("chips");
+SUGESTOES.forEach(s => {
+  const b = document.createElement("button");
+  b.className = "chip"; b.textContent = s; b.type = "button";
+  b.onclick = () => { bolha("user", s); botResponde(s); };
+  chips.appendChild(b);
+});
+
+document.getElementById("form").addEventListener("submit", e => {
+  e.preventDefault();
+  const inp = document.getElementById("texto");
+  const v = inp.value.trim();
+  if (!v) return;
+  bolha("user", v);
+  inp.value = "";
+  botResponde(v);
+});
+
+bolha("bot", "Olá! Sou o assistente do **Banco Teste**. Respondo sobre suas contas, saldos e transações. Toque numa sugestão abaixo ou escreva sua pergunta. (Dados fictícios, ambiente de teste.)");
+</script>
+</body>
+</html>
